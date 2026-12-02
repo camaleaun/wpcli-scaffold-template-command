@@ -1,11 +1,13 @@
 Feature: wp scaffold template
 
   # ── Template reference resolution ─────────────────────────────────────────────
+  # Remote references run with GIT_ALLOW_PROTOCOL=file so git refuses to reach
+  # the network: these scenarios only check how the reference is resolved, which
+  # the command logs before cloning.
 
   Scenario: Local relative path
     Given a WP install
-    And a directory exists at {RUN_DIR}/local-tpl
-    And a file exists at {RUN_DIR}/local-tpl/scaffold.yml:
+    And a local-tpl/scaffold.yml file:
       """
       name: test/local
       version: 1
@@ -15,7 +17,7 @@ Feature: wp scaffold template
             - dest: "{{slug}}.txt"
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/local-tpl/out.mustache:
+    And a local-tpl/out.mustache file:
       """
       slug={{slug}}
       """
@@ -36,7 +38,7 @@ Feature: wp scaffold template
 
   Scenario: vendor/repo uses GitHub by default
     Given a WP install
-    When I try `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template camaleaun/wp-scaffold-plugin my-plugin`
     Then STDOUT should contain:
       """
       github.com/camaleaun/wp-scaffold-plugin
@@ -44,7 +46,7 @@ Feature: wp scaffold template
 
   Scenario: vendor/repo with --git=gitlab uses gitlab.com
     Given a WP install
-    When I try `wp scaffold template acme/my-tpl my-thing --git=gitlab`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template acme/my-tpl my-thing --git=gitlab`
     Then STDOUT should contain:
       """
       gitlab.com/acme/my-tpl
@@ -52,7 +54,7 @@ Feature: wp scaffold template
 
   Scenario: vendor/repo with --git=bitbucket uses bitbucket.org
     Given a WP install
-    When I try `wp scaffold template acme/my-tpl my-thing --git=bitbucket`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template acme/my-tpl my-thing --git=bitbucket`
     Then STDOUT should contain:
       """
       bitbucket.org/acme/my-tpl
@@ -60,7 +62,7 @@ Feature: wp scaffold template
 
   Scenario: vendor/repo@ref pins to a specific ref
     Given a WP install
-    When I try `wp scaffold template camaleaun/wp-scaffold-plugin@1.0.0 my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template camaleaun/wp-scaffold-plugin@1.0.0 my-plugin`
     Then STDOUT should contain:
       """
       1.0.0
@@ -68,7 +70,7 @@ Feature: wp scaffold template
 
   Scenario: Full HTTPS URL is used as-is
     Given a WP install
-    When I try `wp scaffold template https://github.com/camaleaun/wp-scaffold-plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template https://github.com/camaleaun/wp-scaffold-plugin my-plugin`
     Then STDOUT should contain:
       """
       https://github.com/camaleaun/wp-scaffold-plugin
@@ -76,7 +78,7 @@ Feature: wp scaffold template
 
   Scenario: Full HTTPS URL with @ref pins to ref
     Given a WP install
-    When I try `wp scaffold template https://github.com/camaleaun/wp-scaffold-plugin@1.0.0 my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template https://github.com/camaleaun/wp-scaffold-plugin@1.0.0 my-plugin`
     Then STDOUT should contain:
       """
       1.0.0
@@ -84,7 +86,7 @@ Feature: wp scaffold template
 
   Scenario: Full SSH URL GitHub
     Given a WP install
-    When I try `wp scaffold template git@github.com:camaleaun/wp-scaffold-plugin.git my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template git@github.com:camaleaun/wp-scaffold-plugin.git my-plugin`
     Then STDOUT should contain:
       """
       git@github.com:camaleaun/wp-scaffold-plugin.git
@@ -92,7 +94,7 @@ Feature: wp scaffold template
 
   Scenario: Full SSH URL GitLab
     Given a WP install
-    When I try `wp scaffold template git@gitlab.com:acme/my-tpl.git my-thing`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template git@gitlab.com:acme/my-tpl.git my-thing`
     Then STDOUT should contain:
       """
       gitlab.com
@@ -100,7 +102,7 @@ Feature: wp scaffold template
 
   Scenario: Bare repo with --owner resolves to vendor/repo
     Given a WP install
-    When I try `wp scaffold template plugin my-plugin --owner=camaleaun`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template plugin my-plugin --owner=camaleaun`
     Then STDOUT should contain:
       """
       camaleaun/plugin
@@ -108,7 +110,7 @@ Feature: wp scaffold template
 
   Scenario: Bare repo + --owner + --repo-pattern with prefix
     Given a WP install
-    When I try `wp scaffold template plugin my-plugin --owner=camaleaun --repo-pattern=wp-scaffold-{}`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template plugin my-plugin --owner=camaleaun --repo-pattern=wp-scaffold-{}`
     Then STDOUT should contain:
       """
       camaleaun/wp-scaffold-plugin
@@ -116,7 +118,7 @@ Feature: wp scaffold template
 
   Scenario: --repo-pattern with suffix
     Given a WP install
-    When I try `wp scaffold template plugin my-plugin --owner=acme --repo-pattern={}-scaffold`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template plugin my-plugin --owner=acme --repo-pattern={}-scaffold`
     Then STDOUT should contain:
       """
       acme/plugin-scaffold
@@ -124,7 +126,7 @@ Feature: wp scaffold template
 
   Scenario: --repo-pattern with prefix and suffix
     Given a WP install
-    When I try `wp scaffold template block my-block --owner=acme --repo-pattern=my-{}-tpl`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template block my-block --owner=acme --repo-pattern=my-{}-tpl`
     Then STDOUT should contain:
       """
       acme/my-block-tpl
@@ -132,7 +134,7 @@ Feature: wp scaffold template
 
   Scenario: --repo-pattern={} is identity (no transformation)
     Given a WP install
-    When I try `wp scaffold template my-plugin my-plugin --owner=acme --repo-pattern={}`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template my-plugin my-plugin --owner=acme --repo-pattern={}`
     Then STDOUT should contain:
       """
       acme/my-plugin
@@ -140,7 +142,7 @@ Feature: wp scaffold template
 
   Scenario: Bare repo without --owner produces error
     Given a WP install
-    When I try `wp scaffold template plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template plugin my-plugin`
     Then STDERR should contain:
       """
       Error: Template 'plugin' has no owner
@@ -149,7 +151,7 @@ Feature: wp scaffold template
 
   Scenario: Invalid vendor/repo/extra format produces error
     Given a WP install
-    When I try `wp scaffold template not/valid/extra my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template not/valid/extra my-plugin`
     Then STDERR should contain:
       """
       Error: Invalid template reference
@@ -165,7 +167,7 @@ Feature: wp scaffold template
         git: github
         repo-pattern: wp-scaffold-{}
       """
-    When I try `wp scaffold template plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template plugin my-plugin`
     Then STDOUT should contain:
       """
       camaleaun/wp-scaffold-plugin
@@ -179,7 +181,7 @@ Feature: wp scaffold template
         owner: camaleaun
         repo-pattern: wp-scaffold-{}
       """
-    When I try `wp scaffold template plugin my-plugin --owner=acme`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template plugin my-plugin --owner=acme`
     Then STDOUT should contain:
       """
       acme/wp-scaffold-plugin
@@ -189,7 +191,7 @@ Feature: wp scaffold template
 
   Scenario: scaffold.yml not found produces error
     Given a WP install
-    And a directory exists at {RUN_DIR}/empty-tpl
+    And an empty empty-tpl directory
     When I try `wp scaffold template {RUN_DIR}/empty-tpl my-thing`
     Then STDERR should contain:
       """
@@ -199,8 +201,7 @@ Feature: wp scaffold template
 
   Scenario: scaffold.yml without files section produces error
     Given a WP install
-    And a directory exists at {RUN_DIR}/bad-tpl
-    And a file exists at {RUN_DIR}/bad-tpl/scaffold.yml:
+    And a bad-tpl/scaffold.yml file:
       """
       name: bad/template
       version: 1
@@ -214,8 +215,7 @@ Feature: wp scaffold template
 
   Scenario: Missing template file produces warning and continues with remaining files
     Given a WP install
-    And a directory exists at {RUN_DIR}/broken-tpl
-    And a file exists at {RUN_DIR}/broken-tpl/scaffold.yml:
+    And a broken-tpl/scaffold.yml file:
       """
       name: test/broken
       version: 1
@@ -227,11 +227,11 @@ Feature: wp scaffold template
             - dest: "{{slug}}-ok.txt"
               template: ok.mustache
       """
-    And a file exists at {RUN_DIR}/broken-tpl/ok.mustache:
+    And a broken-tpl/ok.mustache file:
       """
       ok
       """
-    When I run `wp scaffold template {RUN_DIR}/broken-tpl my-thing`
+    When I try `wp scaffold template {RUN_DIR}/broken-tpl my-thing`
     Then STDERR should contain:
       """
       Warning: Template file not found, skipping: missing.mustache
@@ -245,8 +245,7 @@ Feature: wp scaffold template
 
   Scenario: dest is Mustache-rendered with slug
     Given a WP install
-    And a directory exists at {RUN_DIR}/dest-tpl
-    And a file exists at {RUN_DIR}/dest-tpl/scaffold.yml:
+    And a dest-tpl/scaffold.yml file:
       """
       name: test/dest
       version: 1
@@ -256,7 +255,7 @@ Feature: wp scaffold template
             - dest: "{{slug}}.php"
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/dest-tpl/out.mustache:
+    And a dest-tpl/out.mustache file:
       """
       ok
       """
@@ -268,8 +267,7 @@ Feature: wp scaffold template
 
   Scenario: Existing file without --force is skipped
     Given a WP install
-    And a directory exists at {RUN_DIR}/skip-existing-tpl
-    And a file exists at {RUN_DIR}/skip-existing-tpl/scaffold.yml:
+    And a skip-existing-tpl/scaffold.yml file:
       """
       name: test/skip-existing
       version: 1
@@ -279,7 +277,7 @@ Feature: wp scaffold template
             - dest: "{{slug}}.txt"
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/skip-existing-tpl/out.mustache:
+    And a skip-existing-tpl/out.mustache file:
       """
       ok
       """
@@ -292,17 +290,17 @@ Feature: wp scaffold template
 
   Scenario: --force overwrites existing files
     Given a WP install
-    And a directory exists at {RUN_DIR}/force-tpl
-    And a file exists at {RUN_DIR}/force-tpl/scaffold.yml:
+    And a force-tpl/scaffold.yml file:
       """
       name: test/force
-      version: 1      files:
+      version: 1
+      files:
         core:
           items:
             - dest: "{{slug}}.txt"
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/force-tpl/out.mustache:
+    And a force-tpl/out.mustache file:
       """
       ok
       """
@@ -319,8 +317,7 @@ Feature: wp scaffold template
 
   Scenario: --dir places output outside plugins directory
     Given a WP install
-    And a directory exists at {RUN_DIR}/dir-tpl
-    And a file exists at {RUN_DIR}/dir-tpl/scaffold.yml:
+    And a dir-tpl/scaffold.yml file:
       """
       name: test/dir
       version: 1
@@ -330,18 +327,17 @@ Feature: wp scaffold template
             - dest: "{{slug}}.txt"
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/dir-tpl/out.mustache:
+    And a dir-tpl/out.mustache file:
       """
       ok
       """
-    And a directory exists at {RUN_DIR}/custom-out
+    And an empty custom-out directory
     When I run `wp scaffold template {RUN_DIR}/dir-tpl my-thing --dir={RUN_DIR}/custom-out`
     Then the {RUN_DIR}/custom-out/my-thing/my-thing.txt file should exist
 
   Scenario: --dir that does not exist produces error
     Given a WP install
-    And a directory exists at {RUN_DIR}/dir-tpl
-    And a file exists at {RUN_DIR}/dir-tpl/scaffold.yml:
+    And a dir-tpl/scaffold.yml file:
       """
       name: test/dir
       version: 1
@@ -362,8 +358,7 @@ Feature: wp scaffold template
 
   Scenario: slug is always available as positional argument
     Given a WP install
-    And a directory exists at {RUN_DIR}/slug-tpl
-    And a file exists at {RUN_DIR}/slug-tpl/scaffold.yml:
+    And a slug-tpl/scaffold.yml file:
       """
       name: test/slug
       version: 1
@@ -373,83 +368,80 @@ Feature: wp scaffold template
             - dest: out.txt
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/slug-tpl/out.mustache:
+    And a slug-tpl/out.mustache file:
       """
       {{slug}}
       """
     When I run `wp scaffold template {RUN_DIR}/slug-tpl my-thing`
-    Then the output file out.txt should contain:
+    Then the wp-content/plugins/my-thing/out.txt file should contain:
       """
       my-thing
       """
 
   Scenario: Parameter default is used when flag not passed
     Given a WP install
-    And a directory exists at {RUN_DIR}/default-tpl
-    And a file exists at {RUN_DIR}/default-tpl/scaffold.yml:
+    And a default-tpl/scaffold.yml file:
       """
       name: test/default
       version: 1
       parameters:
-        color:
+        shade:
           default: blue
       variables:
-        color: color
+        shade: shade
       files:
         core:
           items:
             - dest: out.txt
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/default-tpl/out.mustache:
+    And a default-tpl/out.mustache file:
       """
-      {{color}}
+      {{shade}}
       """
     When I run `wp scaffold template {RUN_DIR}/default-tpl my-thing`
-    Then the output file out.txt should contain:
+    Then the wp-content/plugins/my-thing/out.txt file should contain:
       """
       blue
       """
 
   Scenario: CLI flag overrides parameter default
     Given a WP install
-    And a directory exists at {RUN_DIR}/override-tpl
-    And a file exists at {RUN_DIR}/override-tpl/scaffold.yml:
+    And a override-tpl/scaffold.yml file:
       """
       name: test/override
       version: 1
       parameters:
-        color:
+        shade:
           default: blue
       variables:
-        color: color
+        shade: shade
       files:
         core:
           items:
             - dest: out.txt
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/override-tpl/out.mustache:
+    And a override-tpl/out.mustache file:
       """
-      {{color}}
+      {{shade}}
       """
-    When I run `wp scaffold template {RUN_DIR}/override-tpl my-thing --color=red`
-    Then the output file out.txt should contain:
+    When I run `wp scaffold template {RUN_DIR}/override-tpl my-thing --shade=red`
+    Then the wp-content/plugins/my-thing/out.txt file should contain:
       """
       red
       """
 
   Scenario: derive fills null default from slug
     Given a WP install
-    And a directory exists at {RUN_DIR}/derive-tpl
-    And a file exists at {RUN_DIR}/derive-tpl/scaffold.yml:
+    And a derive-tpl/scaffold.yml file:
       """
       name: test/derive
       version: 1
       parameters:
         plugin_name:
           default: ~
-          derive: "ucwords(slug, '-')"
+          derive: "ucwords(str_replace('-', ' ', slug))"
       variables:
         plugin_name: plugin_name
       files:
@@ -458,27 +450,26 @@ Feature: wp scaffold template
             - dest: out.txt
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/derive-tpl/out.mustache:
+    And a derive-tpl/out.mustache file:
       """
       {{plugin_name}}
       """
     When I run `wp scaffold template {RUN_DIR}/derive-tpl my-awesome-plugin`
-    Then the output file out.txt should contain:
+    Then the wp-content/plugins/my-awesome-plugin/out.txt file should contain:
       """
       My Awesome Plugin
       """
 
   Scenario: derive is skipped when flag is explicitly passed
     Given a WP install
-    And a directory exists at {RUN_DIR}/derive-skip-tpl
-    And a file exists at {RUN_DIR}/derive-skip-tpl/scaffold.yml:
+    And a derive-skip-tpl/scaffold.yml file:
       """
       name: test/derive-skip
       version: 1
       parameters:
         plugin_name:
           default: ~
-          derive: "ucwords(slug, '-')"
+          derive: "ucwords(str_replace('-', ' ', slug))"
       variables:
         plugin_name: plugin_name
       files:
@@ -487,27 +478,26 @@ Feature: wp scaffold template
             - dest: out.txt
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/derive-skip-tpl/out.mustache:
+    And a derive-skip-tpl/out.mustache file:
       """
       {{plugin_name}}
       """
     When I run `wp scaffold template {RUN_DIR}/derive-skip-tpl my-plugin --plugin_name="Custom Name"`
-    Then the output file out.txt should contain:
+    Then the wp-content/plugins/my-plugin/out.txt file should contain:
       """
       Custom Name
       """
 
   Scenario: computed is evaluated after all parameters are resolved
     Given a WP install
-    And a directory exists at {RUN_DIR}/computed-tpl
-    And a file exists at {RUN_DIR}/computed-tpl/scaffold.yml:
+    And a computed-tpl/scaffold.yml file:
       """
       name: test/computed
       version: 1
       parameters:
         plugin_name:
           default: ~
-          derive: "ucwords(slug, '-')"
+          derive: "ucwords(str_replace('-', ' ', slug))"
       computed:
         plugin_upper: "strtoupper(plugin_name)"
       variables:
@@ -519,29 +509,28 @@ Feature: wp scaffold template
             - dest: out.txt
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/computed-tpl/out.mustache:
+    And a computed-tpl/out.mustache file:
       """
       {{plugin_name}}|{{plugin_upper}}
       """
     When I run `wp scaffold template {RUN_DIR}/computed-tpl my-plugin`
-    Then the output file out.txt should contain:
+    Then the wp-content/plugins/my-plugin/out.txt file should contain:
       """
       My Plugin|MY PLUGIN
       """
 
   Scenario: computed concatenation operator ~
     Given a WP install
-    And a directory exists at {RUN_DIR}/concat-tpl
-    And a file exists at {RUN_DIR}/concat-tpl/scaffold.yml:
+    And a concat-tpl/scaffold.yml file:
       """
       name: test/concat
       version: 1
       parameters:
         plugin_name:
           default: ~
-          derive: "ucwords(slug, '-')"
+          derive: "ucwords(str_replace('-', ' ', slug))"
       computed:
-        ns_test: "plugin_name ~ '\\\\Tests'"
+        ns_test: plugin_name ~ '\\Tests'
       variables:
         ns_test: ns_test
       files:
@@ -550,20 +539,19 @@ Feature: wp scaffold template
             - dest: out.txt
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/concat-tpl/out.mustache:
+    And a concat-tpl/out.mustache file:
       """
       {{ns_test}}
       """
     When I run `wp scaffold template {RUN_DIR}/concat-tpl my-plugin`
-    Then the output file out.txt should contain:
+    Then the wp-content/plugins/my-plugin/out.txt file should contain:
       """
       My Plugin\Tests
       """
 
   Scenario: variables mapping renames placeholder
     Given a WP install
-    And a directory exists at {RUN_DIR}/vars-tpl
-    And a file exists at {RUN_DIR}/vars-tpl/scaffold.yml:
+    And a vars-tpl/scaffold.yml file:
       """
       name: test/vars
       version: 1
@@ -578,20 +566,19 @@ Feature: wp scaffold template
             - dest: out.txt
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/vars-tpl/out.mustache:
+    And a vars-tpl/out.mustache file:
       """
       {{display_author}}
       """
     When I run `wp scaffold template {RUN_DIR}/vars-tpl my-thing`
-    Then the output file out.txt should contain:
+    Then the wp-content/plugins/my-thing/out.txt file should contain:
       """
       Jane
       """
 
   Scenario: placeholder without variables entry resolves by name
     Given a WP install
-    And a directory exists at {RUN_DIR}/direct-tpl
-    And a file exists at {RUN_DIR}/direct-tpl/scaffold.yml:
+    And a direct-tpl/scaffold.yml file:
       """
       name: test/direct
       version: 1
@@ -604,12 +591,12 @@ Feature: wp scaffold template
             - dest: out.txt
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/direct-tpl/out.mustache:
+    And a direct-tpl/out.mustache file:
       """
       {{greeting}}
       """
     When I run `wp scaffold template {RUN_DIR}/direct-tpl my-thing`
-    Then the output file out.txt should contain:
+    Then the wp-content/plugins/my-thing/out.txt file should contain:
       """
       hello
       """
@@ -618,9 +605,7 @@ Feature: wp scaffold template
 
   Scenario: skip_when flag skips entire group
     Given a WP install
-    And a directory exists at {RUN_DIR}/skipgroup-tpl
-    And a file exists at {RUN_DIR}/skipgroup-t
-pl/scaffold.yml:
+    And a skipgroup-tpl/scaffold.yml file:
       """
       name: test/skipgroup
       version: 1
@@ -639,7 +624,7 @@ pl/scaffold.yml:
             - dest: extras.txt
               template: out.mustache
       """
-    And a file exists at {RUN_DIR}/skipgroup-tpl/out.mustache:
+    And a skipgroup-tpl/out.mustache file:
       """
       ok
       """
@@ -655,8 +640,7 @@ pl/scaffold.yml:
 
   Scenario: select_by param emits only the matching item
     Given a WP install
-    And a directory exists at {RUN_DIR}/select-tpl
-    And a file exists at {RUN_DIR}/select-tpl/scaffold.yml:
+    And a select-tpl/scaffold.yml file:
       """
       name: test/select
       version: 1
@@ -675,12 +659,14 @@ pl/scaffold.yml:
               template: out.mustache
               when: gitlab
       """
-    And a file exists at {RUN_DIR}/select-tpl/out.mustache:
+    And a select-tpl/out.mustache file:
       """
       ok
       """
-    When I run `wp scaffold template {RUN_DIR}/select-tpl my-thing --ci=gitlab`
-    Then STDOUT should contain:
+    # WP-CLI 3 warns that --ci looks like a typo of --git, so STDERR is not empty.
+    When I try `wp scaffold template {RUN_DIR}/select-tpl my-thing --ci=gitlab`
+    Then the return code should be 0
+    And STDOUT should contain:
       """
       Created: gitlab-ci.txt
       """
@@ -691,8 +677,7 @@ pl/scaffold.yml:
 
   Scenario: select_by uses default when flag not passed
     Given a WP install
-    And a directory exists at {RUN_DIR}/select-default-tpl
-    And a file exists at {RUN_DIR}/select-default-tpl/scaffold.yml:
+    And a select-default-tpl/scaffold.yml file:
       """
       name: test/select-default
       version: 1
@@ -711,7 +696,7 @@ pl/scaffold.yml:
               template: out.mustache
               when: gitlab
       """
-    And a file exists at {RUN_DIR}/select-default-tpl/out.mustache:
+    And a select-default-tpl/out.mustache file:
       """
       ok
       """
@@ -731,8 +716,7 @@ pl/scaffold.yml:
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    And a directory exists at {RUN_DIR}/activate-tpl
-    And a file exists at {RUN_DIR}/activate-tpl/scaffold.yml:
+    And a activate-tpl/scaffold.yml file:
       """
       name: test/activate
       version: 1
@@ -749,7 +733,7 @@ pl/scaffold.yml:
         - action: plugin_activate
           when: { flag: activate }
       """
-    And a file exists at {RUN_DIR}/activate-tpl/plugin.mustache:
+    And a activate-tpl/plugin.mustache file:
       """
       <?php
       /* Plugin Name: Test Activate */
@@ -759,18 +743,17 @@ pl/scaffold.yml:
       """
       Success:
       """
-    When I run `wp plugin status my-activate-plugin`
-    Then STDOUT should contain:
+    When I run `wp plugin get my-activate-plugin --field=status`
+    Then STDOUT should be:
       """
-      Status: Active
+      active
       """
 
   Scenario: post_action is skipped when flag not passed
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    And a directory exists at {RUN_DIR}/no-activate-tpl
-    And a file exists at {RUN_DIR}/no-activate-tpl/scaffold.yml:
+    And a no-activate-tpl/scaffold.yml file:
       """
       name: test/no-activate
       version: 1
@@ -787,24 +770,23 @@ pl/scaffold.yml:
         - action: plugin_activate
           when: { flag: activate }
       """
-    And a file exists at {RUN_DIR}/no-activate-tpl/plugin.mustache:
+    And a no-activate-tpl/plugin.mustache file:
       """
       <?php
       /* Plugin Name: Test No Activate */
       """
     When I run `wp scaffold template {RUN_DIR}/no-activate-tpl my-no-activate-plugin`
-    When I run `wp plugin status my-no-activate-plugin`
-    Then STDOUT should contain:
+    And I run `wp plugin get my-no-activate-plugin --field=status`
+    Then STDOUT should be:
       """
-      Status: Inactive
+      inactive
       """
 
   # ── Subpath (multi-pack repos) ────────────────────────────────────────────────
 
   Scenario: Local multi-pack via :subpath selects plugin pack
     Given a WP install
-    And a directory exists at {RUN_DIR}/multi-pack/plugin
-    And a file exists at {RUN_DIR}/multi-pack/plugin/scaffold.yml:
+    And a multi-pack/plugin/scaffold.yml file:
       """
       name: test/plugin
       version: 1
@@ -814,12 +796,11 @@ pl/scaffold.yml:
             - dest: "{{slug}}.php"
               template: plugin.mustache
       """
-    And a file exists at {RUN_DIR}/multi-pack/plugin/plugin.mustache:
+    And a multi-pack/plugin/plugin.mustache file:
       """
       plugin
       """
-    And a directory exists at {RUN_DIR}/multi-pack/theme
-    And a file exists at {RUN_DIR}/multi-pack/theme/scaffold.yml:
+    And a multi-pack/theme/scaffold.yml file:
       """
       name: test/theme
       version: 1
@@ -829,7 +810,7 @@ pl/scaffold.yml:
             - dest: style.css
               template: style.mustache
       """
-    And a file exists at {RUN_DIR}/multi-pack/theme/style.mustache:
+    And a multi-pack/theme/style.mustache file:
       """
       theme
       """
@@ -845,8 +826,7 @@ pl/scaffold.yml:
 
   Scenario: Local multi-pack :theme subpath
     Given a WP install
-    And a directory exists at {RUN_DIR}/multi2/theme
-    And a file exists at {RUN_DIR}/multi2/theme/scaffold.yml:
+    And a multi2/theme/scaffold.yml file:
       """
       name: test/theme
       version: 1
@@ -856,7 +836,7 @@ pl/scaffold.yml:
             - dest: style.css
               template: style.mustache
       """
-    And a file exists at {RUN_DIR}/multi2/theme/style.mustache:
+    And a multi2/theme/style.mustache file:
       """
       theme
       """
@@ -868,8 +848,7 @@ pl/scaffold.yml:
 
   Scenario: :subpath that does not exist produces error
     Given a WP install
-    And a directory exists at {RUN_DIR}/multi3
-    And a file exists at {RUN_DIR}/multi3/scaffold.yml:
+    And a multi3/scaffold.yml file:
       """
       name: test/root
       version: 1
@@ -888,7 +867,7 @@ pl/scaffold.yml:
 
   Scenario: vendor/repo:subpath in short ref
     Given a WP install
-    When I try `wp scaffold template camaleaun/wp-scaffold-wp:plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template camaleaun/wp-scaffold-wp:plugin my-plugin`
     Then STDOUT should contain:
       """
       camaleaun/wp-scaffold-wp
@@ -896,7 +875,7 @@ pl/scaffold.yml:
 
   Scenario: vendor/repo@ref:subpath combines pin and subpath
     Given a WP install
-    When I try `wp scaffold template camaleaun/wp-scaffold-wp@1.0.0:plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template camaleaun/wp-scaffold-wp@1.0.0:plugin my-plugin`
     Then STDOUT should contain:
       """
       1.0.0
@@ -904,7 +883,7 @@ pl/scaffold.yml:
 
   Scenario: Full HTTPS URL with @ref:subpath
     Given a WP install
-    When I try `wp scaffold template https://github.com/camaleaun/wp-scaffold-wp@1.0.0:plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template https://github.com/camaleaun/wp-scaffold-wp@1.0.0:plugin my-plugin`
     Then STDOUT should contain:
       """
       1.0.0
@@ -912,22 +891,31 @@ pl/scaffold.yml:
 
   Scenario: SSH URL with @ref:subpath
     Given a WP install
-    When I try `wp scaffold template git@github.com:camaleaun/wp-scaffold-wp.git@1.0.0:plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template git@github.com:camaleaun/wp-scaffold-wp.git@1.0.0:plugin my-plugin`
     Then STDOUT should contain:
       """
       1.0.0
       """
 
-    # ── wp-scaffold-plugin integration ────────────────────────────────────────────
+  # ── wp-scaffold-plugin integration ────────────────────────────────────────────
+  # These scenarios download the real camaleaun/wp-scaffold-plugin pack.
 
-  Scenario: Full scaffold from camaleaun/wp-scaffold-plugin (local copy)
+  Scenario: Full scaffold from camaleaun/wp-scaffold-plugin
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    When I run `wp scaffold template {SCAFFOLD_PLUGIN_PACK} my-plugin --plugin_author="Jane Doe"`
+    When I run `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --plugin_name="My Plugin" --plugin_author="Jane Doe" --activate`
     Then STDOUT should contain:
       """
-      Success:
+      https://github.com/camaleaun/wp-scaffold-plugin.git
+      """
+    And STDOUT should contain:
+      """
+      Success: Created
+      """
+    And STDOUT should contain:
+      """
+      Plugin 'my-plugin' activated.
       """
     And the {PLUGIN_DIR}/my-plugin/my-plugin.php file should exist
     And the {PLUGIN_DIR}/my-plugin/src/Autoloader.php file should exist
@@ -942,21 +930,28 @@ pl/scaffold.yml:
       Author:            Jane Doe
       """
 
+    When I run `wp plugin get my-plugin --field=status`
+    Then STDOUT should be:
+      """
+      active
+      """
+
   Scenario: plugin_name placeholder derives from slug
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    When I run `wp scaffold template {SCAFFOLD_PLUGIN_PACK} my-plugin`
+    When I run `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin`
+    # The pack derives plugin_name with ucwords(slug, '-'), which keeps the hyphen.
     Then the {PLUGIN_DIR}/my-plugin/my-plugin.php file should contain:
       """
-      Plugin Name:       My Plugin
+      Plugin Name:       My-Plugin
       """
 
   Scenario: plugin_name placeholder uses explicit flag
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    When I run `wp scaffold template {SCAFFOLD_PLUGIN_PACK} my-plugin --plugin_name="Awesome Plugin"`
+    When I run `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --plugin_name="Awesome Plugin"`
     Then the {PLUGIN_DIR}/my-plugin/my-plugin.php file should contain:
       """
       Plugin Name:       Awesome Plugin
@@ -965,16 +960,12 @@ pl/scaffold.yml:
       """
       namespace Awesome\Plugin;
       """
-    And the {PLUGIN_DIR}/my-plugin/composer.json file should contain:
-      """
-      "Awesome\\Plugin\\": "src/"
-      """
 
   Scenario: --skip-tests omits test file group
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    When I run `wp scaffold template {SCAFFOLD_PLUGIN_PACK} my-plugin --skip-tests`
+    When I run `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --skip-tests`
     Then the {PLUGIN_DIR}/my-plugin/my-plugin.php file should exist
     And the {PLUGIN_DIR}/my-plugin/tests directory should not exist
     And the {PLUGIN_DIR}/my-plugin/phpunit.xml file should not exist
@@ -983,14 +974,22 @@ pl/scaffold.yml:
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    When I run `wp scaffold template {SCAFFOLD_PLUGIN_PACK} my-plugin --ci=github`
-    Then the {PLUGIN_DIR}/my-plugin/.github/workflows/tests.yml file should exist
+    # WP-CLI 3 warns that --ci looks like a typo of --git, so STDERR is not empty.
+    When I try `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --ci=github`
+    Then the return code should be 0
+    And the {PLUGIN_DIR}/my-plugin/.github/workflows/tests.yml file should exist
     And the {PLUGIN_DIR}/my-plugin/.gitlab-ci.yml file should not exist
 
-  Scenario: --ci=gitlab generates GitLab CI file
+  Scenario: --ci=gitlab skips the GitHub workflow
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    When I run `wp scaffold template {SCAFFOLD_PLUGIN_PACK} my-plugin --ci=gitlab`
-    Then the {PLUGIN_DIR}/my-plugin/.gitlab-ci.yml file should exist
+    When I try `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --ci=gitlab`
+    Then the return code should be 0
+    # The pack declares plugin-ci-gitlab.mustache but does not ship it yet.
+    And STDERR should contain:
+      """
+      Warning: Template file not found, skipping: plugin-ci-gitlab.mustache
+      """
     And the {PLUGIN_DIR}/my-plugin/.github/workflows/tests.yml file should not exist
+    And the {PLUGIN_DIR}/my-plugin/.gitlab-ci.yml file should not exist

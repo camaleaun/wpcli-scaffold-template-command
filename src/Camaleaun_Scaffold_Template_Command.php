@@ -35,7 +35,7 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	 *
 	 * @var string
 	 */
-	private string $cache_dir;
+	private $cache_dir;
 
 	public function __construct() {
 		$this->cache_dir = rtrim( getenv( 'HOME' ) ?: sys_get_temp_dir(), '/' )
@@ -140,7 +140,7 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	 * @when after_wp_load
 	 */
 	public function __invoke( array $args, array $assoc_args ): void {
-		[ $template_ref, $slug ] = $args;
+		list( $template_ref, $slug ) = $args;
 
 		if ( in_array( $slug, [ '.', '..' ], true ) ) {
 			WP_CLI::error( 'Invalid slug. Cannot be "." or "..".' );
@@ -161,7 +161,7 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 
 		// ── 5. Generate files ─────────────────────────────────────────────────
 		$force         = (bool) Utils\get_flag_value( $assoc_args, 'force', false );
-		$files_written = $this->generate_files( $spec, $pack_path, $out_dir, $vars, $force );
+		$files_written = $this->generate_files( $spec, $pack_path, $out_dir, $vars, $force, $assoc_args );
 
 		if ( empty( $files_written ) ) {
 			WP_CLI::log( 'All files were skipped.' );
@@ -189,8 +189,8 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	private function resolve_pack( string $template_ref, array $assoc_args ): string {
 
 		// ── 0. Extract optional :subpath suffix ──────────────────────────────
-		// Syntax: <ref>:<subpath> — the colon must be preceded by a non-colon char
-		// and the subpath must not be empty. Applies to every ref format.
+		// Syntax: <ref>:<subpath> — the subpath must not be empty. Applies to
+		// every ref format.
 		// Examples:
 		//   camaleaun/wp-scaffold-wp:plugin
 		//   camaleaun/wp-scaffold-wp@1.0.0:plugin
@@ -200,19 +200,24 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 		if ( preg_match( '#^(.*[^:]):([^:].*)$#', $template_ref, $sm ) ) {
 			// Make sure this isn't the host-colon in a SSH URL (git@host:vendor/repo)
 			// SSH colons always appear before the first '/', subpath colons after.
+			// For remote URLs the colon only separates a subpath when it comes after
+			// the repo path; the scheme colon (https:), a port (host:8080/) and the
+			// SSH host colon (git@host:vendor/repo) all come before the first '/'.
 			$candidate_ref     = $sm[1];
 			$candidate_subpath = $sm[2];
-			$is_ssh_host_colon = str_starts_with( $template_ref, 'git@' )
-				&& ! str_contains( $candidate_subpath, '/' )
-				&& ! str_contains( $candidate_ref, '/' );
-			if ( ! $is_ssh_host_colon ) {
+			$is_host_colon     = false;
+			if ( preg_match( '#^(https?://|git@)#', $template_ref, $pm ) ) {
+				$after_prefix  = (string) substr( $candidate_ref, strlen( $pm[1] ) );
+				$is_host_colon = false === strpos( $after_prefix, '/' );
+			}
+			if ( ! $is_host_colon ) {
 				$template_ref = $candidate_ref;
 				$subpath      = trim( $candidate_subpath, '/' );
 			}
 		}
 
 		// ── 1. Local path ─────────────────────────────────────────────────────
-		if ( str_starts_with( $template_ref, '.' ) || str_starts_with( $template_ref, '/' ) ) {
+		if ( self::starts_with( $template_ref, '.' ) || self::starts_with( $template_ref, '/' ) ) {
 			$path = realpath( $template_ref );
 			if ( ! $path || ! is_dir( $path ) ) {
 				WP_CLI::error( "Local template path not found: {$template_ref}" );
@@ -221,11 +226,11 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 		}
 
 		// ── 2. Full remote URL (HTTPS or SSH) ─────────────────────────────────
-		if ( str_starts_with( $template_ref, 'https://' ) || str_starts_with( $template_ref, 'http://' )
-			|| str_starts_with( $template_ref, 'git@' ) ) {
-			[ $clone_url, $ref ] = $this->split_ref_from_url( $template_ref );
-			$cache_key           = $this->url_to_cache_key( $clone_url, $ref );
-			$pack_path           = $this->clone_or_update( $clone_url, $ref, $cache_key, $template_ref );
+		if ( self::starts_with( $template_ref, 'https://' ) || self::starts_with( $template_ref, 'http://' )
+			|| self::starts_with( $template_ref, 'git@' ) ) {
+			list( $clone_url, $ref ) = $this->split_ref_from_url( $template_ref );
+			$cache_key               = $this->url_to_cache_key( $clone_url, $ref );
+			$pack_path               = $this->clone_or_update( $clone_url, $ref, $cache_key, $template_ref );
 			return $this->apply_subpath( $pack_path, $subpath );
 		}
 
@@ -234,16 +239,16 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 		$raw_ref = $template_ref;
 
 		// Split off @ref suffix (but not inside a URL — already handled above).
-		if ( str_contains( $template_ref, '@' ) ) {
+		if ( false !== strpos( $template_ref, '@' ) ) {
 			$at_pos  = strrpos( $template_ref, '@' );
 			$raw_ref = substr( $template_ref, 0, $at_pos );
 			$ref     = substr( $template_ref, $at_pos + 1 );
 		}
 
 		// Determine vendor and repo.
-		if ( str_contains( $raw_ref, '/' ) ) {
+		if ( false !== strpos( $raw_ref, '/' ) ) {
 			// ── 3. vendor/repo ────────────────────────────────────────────────
-			[ $vendor, $repo_name ] = explode( '/', $raw_ref, 2 );
+			list( $vendor, $repo_name ) = explode( '/', $raw_ref, 2 );
 		} else {
 			// ── 4. Bare repo — apply owner + naming pattern ───────────────────
 			$vendor    = Utils\get_flag_value( $assoc_args, 'owner', '' );
@@ -315,10 +320,10 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 		$ref = 'HEAD';
 		// @ref suffix only when it appears after the repo path, not inside the host.
 		if ( preg_match( '#^(https?://[^@]+|git@[^@]+)@([^@/]+)$#', $url, $m ) ) {
-			return [ rtrim( $m[1], '.git' ) . '.git', $m[2] ];
+			return [ preg_replace( '#\.git$#', '', $m[1] ) . '.git', $m[2] ];
 		}
 		// Normalise: ensure .git suffix.
-		$clone_url = str_ends_with( $url, '.git' ) ? $url : $url . '.git';
+		$clone_url = preg_replace( '#\.git$#', '', $url ) . '.git';
 		return [ $clone_url, $ref ];
 	}
 
@@ -339,11 +344,14 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	 * Returns the hostname for a named Git provider.
 	 */
 	private function git_host( string $provider ): string {
-		return match ( strtolower( $provider ) ) {
-			'gitlab'    => 'gitlab.com',
-			'bitbucket' => 'bitbucket.org',
-			default     => 'github.com',   // 'github' or anything unrecognised
-		};
+		switch ( strtolower( $provider ) ) {
+			case 'gitlab':
+				return 'gitlab.com';
+			case 'bitbucket':
+				return 'bitbucket.org';
+			default:
+				return 'github.com'; // 'github' or anything unrecognised.
+		}
 	}
 
 	/**
@@ -351,24 +359,28 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	 */
 	private function clone_or_update( string $clone_url, string $ref, string $cache_key, string $label ): string {
 		$local_path = $this->cache_dir . '/' . $cache_key;
+		$source     = $clone_url . ( 'HEAD' === $ref ? '' : " at {$ref}" );
+		$git_dir    = escapeshellarg( $local_path );
 
 		if ( is_dir( $local_path . '/.git' ) ) {
-			WP_CLI::log( "Updating template pack {$label}..." );
-			$this->shell( "git -C {$local_path} fetch --quiet origin" );
+			WP_CLI::log( "Updating template pack {$label} from {$source}..." );
+			$this->shell( "git -C {$git_dir} fetch --quiet origin" );
 			$checkout = ( 'HEAD' === $ref ) ? 'FETCH_HEAD' : escapeshellarg( $ref );
-			$this->shell( "git -C {$local_path} checkout --quiet {$checkout}" );
+			$this->shell( "git -C {$git_dir} checkout --quiet {$checkout}" );
 		} else {
-			WP_CLI::log( "Downloading template pack {$label}..." );
+			WP_CLI::log( "Downloading template pack {$label} from {$source}..." );
 			wp_mkdir_p( $this->cache_dir );
 			$depth = ( 'HEAD' === $ref ) ? '--depth=1' : '';
-			$this->shell( sprintf(
-				'git clone --quiet %s %s %s',
-				$depth,
-				escapeshellarg( $clone_url ),
-				escapeshellarg( $local_path )
-			) );
+			$this->shell(
+				sprintf(
+					'git clone --quiet %s %s %s',
+					$depth,
+					escapeshellarg( $clone_url ),
+					escapeshellarg( $local_path )
+				)
+			);
 			if ( 'HEAD' !== $ref ) {
-				$this->shell( "git -C {$local_path} checkout --quiet " . escapeshellarg( $ref ) );
+				$this->shell( "git -C {$git_dir} checkout --quiet " . escapeshellarg( $ref ) );
 			}
 		}
 
@@ -420,7 +432,10 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	 * @return array<string,mixed>
 	 */
 	private function resolve_vars( array $spec, string $slug, array $assoc_args ): array {
-		$vars = [ 'slug' => $slug, 'wp_version' => get_bloginfo( 'version' ) ];
+		$vars = [
+			'slug'       => $slug,
+			'wp_version' => get_bloginfo( 'version' ),
+		];
 
 		// 1. Parameter defaults.
 		foreach ( $spec['parameters'] ?? [] as $name => $def ) {
@@ -481,18 +496,30 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	 * Supported operator: ~ (string concatenation).
 	 * Variable names are resolved from $vars.
 	 *
-	 * Examples:
-	 *   "ucwords(slug, '-')"                        → ucwords($vars['slug'], '-')
-	 *   "str_replace(' ', '\\\\', plugin_name)"     → str_replace(' ', '\\', $vars['plugin_name'])
-	 *   "plugin_namespace ~ '\\\\Tests'"             → $vars['plugin_namespace'] . '\\Tests'
+	 * Quoted literals go through stripslashes(), and the bundled YAML parser
+	 * keeps backslashes in double-quoted strings, so write expressions with
+	 * backslashes as plain (unquoted) YAML scalars.
+	 *
+	 * Examples (as written in scaffold.yml):
+	 *   ucwords(str_replace('-', ' ', slug))   → ucwords(str_replace('-', ' ', $vars['slug']))
+	 *   str_replace(' ', '\\', plugin_name)    → str_replace(' ', '\\', $vars['plugin_name'])
+	 *   plugin_namespace ~ '\\Tests'           → $vars['plugin_namespace'] . '\\Tests'
 	 *
 	 * @param  array<string,mixed> $vars
 	 */
 	private function evaluate_expr( string $expr, array $vars ): string {
 		// Handle concatenation operator ~
-		if ( str_contains( $expr, ' ~ ' ) ) {
+		if ( false !== strpos( $expr, ' ~ ' ) ) {
 			$parts = explode( ' ~ ', $expr );
-			return implode( '', array_map( fn( $p ) => $this->evaluate_expr( trim( $p ), $vars ), $parts ) );
+			return implode(
+				'',
+				array_map(
+					function ( $p ) use ( $vars ) {
+						return $this->evaluate_expr( trim( $p ), $vars );
+					},
+					$parts
+				)
+			);
 		}
 
 		// Quoted string literal.
@@ -550,7 +577,7 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 					// Consume the escaped character as a single unit so that
 					// '\\' (escaped backslash) never leaves a lone \ before
 					// the closing quote.
-					$i++;
+					++$i;
 					$buf .= $raw[ $i ];
 					continue;
 				}
@@ -567,13 +594,13 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 			}
 
 			if ( '(' === $ch ) {
-				$depth++;
+				++$depth;
 				$buf .= $ch;
 				continue;
 			}
 
 			if ( ')' === $ch ) {
-				$depth--;
+				--$depth;
 				$buf .= $ch;
 				continue;
 			}
@@ -622,9 +649,10 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	 *
 	 * @param  array<string,mixed> $spec
 	 * @param  array<string,mixed> $vars
+	 * @param  array<string,mixed> $assoc_args
 	 * @return list<string> Paths of files actually written.
 	 */
-	private function generate_files( array $spec, string $pack_path, string $out_dir, array $vars, bool $force ): array {
+	private function generate_files( array $spec, string $pack_path, string $out_dir, array $vars, bool $force, array $assoc_args ): array {
 		$templates_dir = $pack_path;
 		$mustache      = new Mustache_Engine();
 		$written       = [];
@@ -646,7 +674,9 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 				$selected = $vars[ $param ] ?? ( $spec['parameters'][ $param ]['default'] ?? null );
 				$items    = array_filter(
 					$items,
-					fn( $item ) => ( $item['when'] ?? null ) === $selected
+					function ( $item ) use ( $selected ) {
+						return ( $item['when'] ?? null ) === $selected;
+					}
 				);
 			}
 
@@ -712,6 +742,13 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	}
 
 	// ── Helpers ──────────────────────────────────────────────────────────────────
+
+	/**
+	 * PHP 7 compatible str_starts_with().
+	 */
+	private static function starts_with( string $haystack, string $needle ): bool {
+		return 0 === strncmp( $haystack, $needle, strlen( $needle ) );
+	}
 
 	private function shell( string $cmd ): void {
 		$output     = [];

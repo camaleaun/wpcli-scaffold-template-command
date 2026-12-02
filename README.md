@@ -71,7 +71,7 @@ parameters:
   plugin_name:
     description: "What to put in the 'Plugin Name:' header"
     default: ~
-    derive: "ucwords(slug, '-')"   # expression evaluated when default is null
+    derive: "ucwords(str_replace('-', ' ', slug))"   # evaluated when default is null
   plugin_author:
     default: "YOUR NAME HERE"
   skip-tests:
@@ -86,8 +86,10 @@ parameters:
 # Available functions: str_replace, strtoupper, strtolower, ucwords, implode, explode, strpos
 # Concatenation operator: ~
 # Special variables always available: slug, wp_version
+# Write expressions with backslashes as plain (unquoted) scalars: the bundled
+# YAML parser keeps backslashes in double-quoted strings as they are.
 computed:
-  plugin_namespace: "str_replace(' ', '\\\\', plugin_name)"
+  plugin_namespace: str_replace(' ', '\\', plugin_name)
   plugin_const_prefix: "strtoupper(str_replace('-', '_', slug))"
   textdomain: slug
 
@@ -142,4 +144,9 @@ Tested with Behat (`wp-cli/wp-cli-tests`):
 ```bash
 composer prepare-tests
 composer behat
+
+# Without a MySQL server
+WP_CLI_TEST_DBTYPE=sqlite composer behat
 ```
+
+Some scenarios download the real `camaleaun/wp-scaffold-plugin` pack from GitHub.
