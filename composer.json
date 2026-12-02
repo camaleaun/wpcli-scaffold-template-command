@@ -11,7 +11,7 @@
         }
     ],
     "require": {
-        "wp-cli/wp-cli": "^2.0"
+        "wp-cli/wp-cli": "^2 || ^3.0.1"
     },
     "require-dev": {
         "wp-cli/wp-cli-tests": "^4.2 || ^5"
@@ -19,7 +19,12 @@
     "config": {
         "process-timeout": 7200,
         "sort-packages": true,
-        "lock": false
+        "lock": false,
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true,
+            "johnpbloch/wordpress-core-installer": true,
+            "phpstan/extension-installer": true
+        }
     },
     "extra": {
         "branch-alias": {
