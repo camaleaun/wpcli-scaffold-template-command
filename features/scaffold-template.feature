@@ -663,10 +663,8 @@ Feature: wp scaffold template
       """
       ok
       """
-    # WP-CLI 3 warns that --ci looks like a typo of --git, so STDERR is not empty.
-    When I try `wp scaffold template {RUN_DIR}/select-tpl my-thing --ci=gitlab`
-    Then the return code should be 0
-    And STDOUT should contain:
+    When I run `wp scaffold template {RUN_DIR}/select-tpl my-thing --ci=gitlab`
+    Then STDOUT should contain:
       """
       Created: gitlab-ci.txt
       """
@@ -867,15 +865,15 @@ Feature: wp scaffold template
 
   Scenario: vendor/repo:subpath in short ref
     Given a WP install
-    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template camaleaun/wp-scaffold-wp:plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template acme/wp-packs:plugin my-plugin`
     Then STDOUT should contain:
       """
-      camaleaun/wp-scaffold-wp
+      acme/wp-packs
       """
 
   Scenario: vendor/repo@ref:subpath combines pin and subpath
     Given a WP install
-    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template camaleaun/wp-scaffold-wp@1.0.0:plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template acme/wp-packs@1.0.0:plugin my-plugin`
     Then STDOUT should contain:
       """
       1.0.0
@@ -883,7 +881,7 @@ Feature: wp scaffold template
 
   Scenario: Full HTTPS URL with @ref:subpath
     Given a WP install
-    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template https://github.com/camaleaun/wp-scaffold-wp@1.0.0:plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template https://github.com/acme/wp-packs@1.0.0:plugin my-plugin`
     Then STDOUT should contain:
       """
       1.0.0
@@ -891,23 +889,177 @@ Feature: wp scaffold template
 
   Scenario: SSH URL with @ref:subpath
     Given a WP install
-    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template git@github.com:camaleaun/wp-scaffold-wp.git@1.0.0:plugin my-plugin`
+    When I try `GIT_ALLOW_PROTOCOL=file wp scaffold template git@github.com:acme/wp-packs.git@1.0.0:plugin my-plugin`
     Then STDOUT should contain:
       """
       1.0.0
       """
 
-  # ── wp-scaffold-plugin integration ────────────────────────────────────────────
-  # These scenarios download the real camaleaun/wp-scaffold-plugin pack.
+  # ── Arguments ──────────────────────────────────────────────────────────────────
 
+  Scenario: help still documents every option
+    Given a WP install
+    When I run `wp help scaffold template`
+    Then STDOUT should contain:
+      """
+      [--git=<provider>]
+      """
+    And STDOUT should contain:
+      """
+      [--param=<name=value>...]
+      """
+
+  Scenario: Pack parameters close to a command option are not reported as typos
+    Given a WP install
+    And a near-tpl/scaffold.yml file:
+      """
+      name: test/near
+      version: 1
+      parameters:
+        ci:
+          default: github
+        id:
+          default: none
+        tag:
+          default: none
+      files:
+        core:
+          items:
+            - dest: out.txt
+              template: out.mustache
+      """
+    And a near-tpl/out.mustache file:
+      """
+      ci={{ci}} id={{id}} tag={{tag}}
+      """
+    When I run `wp scaffold template {RUN_DIR}/near-tpl my-thing --dir={RUN_DIR} --ci=gitlab --id=7 --tag=v1`
+    Then the {RUN_DIR}/my-thing/out.txt file should contain:
+      """
+      ci=gitlab id=7 tag=v1
+      """
+
+  Scenario: Typos of command options and pack parameters are still reported
+    Given a WP install
+    And a typo-tpl/scaffold.yml file:
+      """
+      name: test/typo
+      version: 1
+      parameters:
+        plugin_name:
+          default: Thing
+      files:
+        core:
+          items:
+            - dest: out.txt
+              template: out.mustache
+      """
+    And a typo-tpl/out.mustache file:
+      """
+      ok
+      """
+    When I try `wp scaffold template {RUN_DIR}/typo-tpl my-thing --dir={RUN_DIR} --forse --plugin_nme=X`
+    Then the return code should be 0
+    And STDERR should contain:
+      """
+      Warning: --forse looks like a typo of --force
+      """
+    And STDERR should contain:
+      """
+      Warning: --plugin_nme looks like a typo of --plugin_name
+      """
+
+  Scenario: Invalid --git value produces error
+    Given a WP install
+    When I try `wp scaffold template acme/my-tpl my-thing --git=sourceforge`
+    Then STDERR should contain:
+      """
+      Error: Invalid value specified for 'git'
+      """
+    And the return code should be 1
+
+  Scenario: --param passes parameters named like WP-CLI global options
+    Given a WP install
+    And a global-tpl/scaffold.yml file:
+      """
+      name: test/global
+      version: 1
+      parameters:
+        color:
+          default: red
+        url:
+          default: none
+        dir:
+          default: none
+        skip-extras:
+          type: flag
+          default: false
+      files:
+        core:
+          items:
+            - dest: out.txt
+              template: out.mustache
+        extras:
+          skip_when: { flag: skip-extras }
+          items:
+            - dest: extras.txt
+              template: out.mustache
+      """
+    And a global-tpl/out.mustache file:
+      """
+      color={{color}} url={{url}} dir={{dir}}
+      """
+    When I run `wp scaffold template {RUN_DIR}/global-tpl my-thing --dir={RUN_DIR} --param=color=blue --param=url=https://example.com/x=y --param=dir=inner --param=skip-extras`
+    Then the {RUN_DIR}/my-thing/out.txt file should contain:
+      """
+      color=blue url=https://example.com/x=y dir=inner
+      """
+    And the {RUN_DIR}/my-thing/extras.txt file should not exist
+
+  Scenario: Pack parameter named like a WP-CLI global option produces a warning
+    Given a WP install
+    And a global-warn-tpl/scaffold.yml file:
+      """
+      name: test/global-warn
+      version: 1
+      parameters:
+        color:
+          default: red
+      files:
+        core:
+          items:
+            - dest: out.txt
+              template: out.mustache
+      """
+    And a global-warn-tpl/out.mustache file:
+      """
+      color={{color}}
+      """
+    When I try `wp scaffold template {RUN_DIR}/global-warn-tpl my-thing --dir={RUN_DIR} --color`
+    Then the return code should be 0
+    And STDERR should contain:
+      """
+      Warning: Template pack parameter 'color' has the name of a WP-CLI global option, so --color never reaches the template. Pass it as --param=color=<value>.
+      """
+    And the {RUN_DIR}/my-thing/out.txt file should contain:
+      """
+      color=red
+      """
+
+  # ── wp-scaffold-plugin integration ────────────────────────────────────────────
+  # These scenarios download the real camaleaun/wp-scaffold-plugin pack, so they
+  # need GitHub access. They are tagged @network: skip them offline with
+  #   composer behat -- --tags='~@network'
+  # The pack is pinned to v1.1.0 so its future changes do not break them.
+
+  @network
   Scenario: Full scaffold from camaleaun/wp-scaffold-plugin
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    When I run `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --plugin_name="My Plugin" --plugin_author="Jane Doe" --activate`
+    When I run `wp scaffold template camaleaun/wp-scaffold-plugin@v1.1.0 my-plugin --plugin_name="My Plugin" --plugin_author="Jane Doe" --activate`
     Then STDOUT should contain:
       """
-      https://github.com/camaleaun/wp-scaffold-plugin.git
+      https://github.com/camaleaun/wp-scaffold-plugin.git at v1.1.0
       """
     And STDOUT should contain:
       """
@@ -936,22 +1088,48 @@ Feature: wp scaffold template
       active
       """
 
+  @network
   Scenario: plugin_name placeholder derives from slug
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    When I run `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin`
-    # The pack derives plugin_name with ucwords(slug, '-'), which keeps the hyphen.
+    When I run `wp scaffold template camaleaun/wp-scaffold-plugin@v1.1.0 my-plugin`
     Then the {PLUGIN_DIR}/my-plugin/my-plugin.php file should contain:
       """
-      Plugin Name:       My-Plugin
+      Plugin Name:       My Plugin
+      """
+    And the {PLUGIN_DIR}/my-plugin/my-plugin.php file should contain:
+      """
+      Text Domain:       my-plugin
+      """
+    And the {PLUGIN_DIR}/my-plugin/src/Autoloader.php file should contain:
+      """
+      namespace My\Plugin;
+      """
+    And the {PLUGIN_DIR}/my-plugin/composer.json file should contain:
+      """
+      "My\\Plugin\\": "src/"
+      """
+    And the {PLUGIN_DIR}/my-plugin/src/Constants.php file should contain:
+      """
+      MY_PLUGIN_
       """
 
+    When I run `php -r 'json_decode( file_get_contents( "{PLUGIN_DIR}/my-plugin/composer.json" ) ); exit( JSON_ERROR_NONE === json_last_error() ? 0 : 1 );'`
+    Then the return code should be 0
+
+    When I run `wp plugin activate my-plugin`
+    Then STDOUT should contain:
+      """
+      Plugin 'my-plugin' activated.
+      """
+
+  @network
   Scenario: plugin_name placeholder uses explicit flag
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    When I run `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --plugin_name="Awesome Plugin"`
+    When I run `wp scaffold template camaleaun/wp-scaffold-plugin@v1.1.0 my-plugin --plugin_name="Awesome Plugin"`
     Then the {PLUGIN_DIR}/my-plugin/my-plugin.php file should contain:
       """
       Plugin Name:       Awesome Plugin
@@ -961,35 +1139,34 @@ Feature: wp scaffold template
       namespace Awesome\Plugin;
       """
 
+  @network
   Scenario: --skip-tests omits test file group
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    When I run `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --skip-tests`
+    When I run `wp scaffold template camaleaun/wp-scaffold-plugin@v1.1.0 my-plugin --skip-tests`
     Then the {PLUGIN_DIR}/my-plugin/my-plugin.php file should exist
     And the {PLUGIN_DIR}/my-plugin/tests directory should not exist
     And the {PLUGIN_DIR}/my-plugin/phpunit.xml file should not exist
 
+  @network
   Scenario: --ci=github generates GitHub Actions workflow
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    # WP-CLI 3 warns that --ci looks like a typo of --git, so STDERR is not empty.
-    When I try `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --ci=github`
-    Then the return code should be 0
-    And the {PLUGIN_DIR}/my-plugin/.github/workflows/tests.yml file should exist
+    When I run `wp scaffold template camaleaun/wp-scaffold-plugin@v1.1.0 my-plugin --ci=github`
+    Then the {PLUGIN_DIR}/my-plugin/.github/workflows/tests.yml file should exist
+    And the {PLUGIN_DIR}/my-plugin/.github/workflows/tests.yml file should contain:
+      """
+      ${{ matrix.php }}
+      """
     And the {PLUGIN_DIR}/my-plugin/.gitlab-ci.yml file should not exist
 
-  Scenario: --ci=gitlab skips the GitHub workflow
+  @network
+  Scenario: --ci=gitlab generates the GitLab CI file only
     Given a WP install
     And I run `wp plugin path`
     And save STDOUT as {PLUGIN_DIR}
-    When I try `wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --ci=gitlab`
-    Then the return code should be 0
-    # The pack declares plugin-ci-gitlab.mustache but does not ship it yet.
-    And STDERR should contain:
-      """
-      Warning: Template file not found, skipping: plugin-ci-gitlab.mustache
-      """
+    When I run `wp scaffold template camaleaun/wp-scaffold-plugin@v1.1.0 my-plugin --ci=gitlab`
+    Then the {PLUGIN_DIR}/my-plugin/.gitlab-ci.yml file should exist
     And the {PLUGIN_DIR}/my-plugin/.github/workflows/tests.yml file should not exist
-    And the {PLUGIN_DIR}/my-plugin/.gitlab-ci.yml file should not exist

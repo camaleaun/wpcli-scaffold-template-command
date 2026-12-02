@@ -37,6 +37,16 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	 */
 	private $cache_dir;
 
+	/**
+	 * Accepted values of --git.
+	 */
+	const GIT_PROVIDERS = [ 'github', 'gitlab', 'bitbucket' ];
+
+	/**
+	 * Options of the command itself (not passed to the pack by name only).
+	 */
+	const COMMAND_OPTIONS = [ 'git', 'owner', 'repo-pattern', 'dir', 'force', 'param' ];
+
 	public function __construct() {
 		$this->cache_dir = rtrim( getenv( 'HOME' ) ?: sys_get_temp_dir(), '/' )
 			. '/.wp-cli/scaffold-templates';
@@ -100,6 +110,14 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	 * [--force]
 	 * : Overwrite files that already exist.
 	 *
+	 * [--param=<name=value>...]
+	 * : Passes a template pack parameter explicitly. Repeat it for several
+	 * parameters; `--param=<name>` alone sets a flag. Needed for parameters
+	 * named like a WP-CLI global option (`color`, `path`, `url`, `user`,
+	 * `quiet`, `debug`, `skip-plugins`, ...), which WP-CLI consumes before the
+	 * command runs, and for parameters named like an option of this command.
+	 * Wins over `--<name>=<value>` for the same parameter.
+	 *
 	 * [--<field>=<value>]
 	 * : Any parameter declared in the template pack's scaffold.yml.
 	 *
@@ -111,13 +129,18 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 	 *     # bare repo — owner + pattern from wp-cli.yml
 	 *     $ wp scaffold template plugin my-plugin
 	 *
-	 *     # multi-pack repo — :subpath selects which pack to use
-	 *     $ wp scaffold template camaleaun/wp-scaffold-wp:plugin my-plugin
-	 *     $ wp scaffold template camaleaun/wp-scaffold-wp:theme  my-theme
-	 *     $ wp scaffold template camaleaun/wp-scaffold-wp:block  my-block
+	 *     # pass pack parameters
+	 *     $ wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --plugin_name="My Plugin" --ci=github
+	 *
+	 *     # pack parameter named like a WP-CLI global option (--url, --color, ...)
+	 *     $ wp scaffold template owner/repo my-thing --param=url=https://example.com --param=color=blue
+	 *
+	 *     # multi-pack repo — :subpath selects which pack to use (owner/repo is a placeholder)
+	 *     $ wp scaffold template owner/repo:plugin my-plugin
+	 *     $ wp scaffold template owner/repo:theme  my-theme
 	 *
 	 *     # pin to tag + subpath
-	 *     $ wp scaffold template camaleaun/wp-scaffold-wp@1.2.0:plugin my-plugin
+	 *     $ wp scaffold template owner/repo@1.2.0:plugin my-plugin
 	 *
 	 *     # full HTTPS URL
 	 *     $ wp scaffold template https://github.com/camaleaun/wp-scaffold-plugin my-plugin
@@ -146,6 +169,19 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 			WP_CLI::error( 'Invalid slug. Cannot be "." or "..".' );
 		}
 
+		$git = Utils\get_flag_value( $assoc_args, 'git', 'github' );
+		if ( ! in_array( $git, self::GIT_PROVIDERS, true ) ) {
+			WP_CLI::error(
+				sprintf(
+					"Invalid value specified for 'git' (Git hosting provider). Accepted: %s.",
+					implode( ', ', self::GIT_PROVIDERS )
+				)
+			);
+		}
+
+		// Pack parameters passed with --param=<name>=<value>.
+		$params = $this->parse_param_args( $assoc_args['param'] ?? null );
+
 		// ── 1. Resolve template pack path ────────────────────────────────────
 		$pack_path = $this->resolve_pack( $template_ref, $assoc_args );
 
@@ -153,15 +189,23 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 		$spec                = $this->load_spec( $pack_path );
 		$spec['__pack_path'] = $pack_path; // passed to resolve_vars for computed.php lookup
 
+		$this->warn_global_option_params( $spec, $params );
+		$this->warn_unknown_args( $spec, $assoc_args );
+
+		// Arguments seen by the pack: every --<name>, then --param on top.
+		$pack_args = $assoc_args;
+		unset( $pack_args['param'] );
+		$pack_args = array_merge( $pack_args, $params );
+
 		// ── 3. Resolve all variables ──────────────────────────────────────────
-		$vars = $this->resolve_vars( $spec, $slug, $assoc_args );
+		$vars = $this->resolve_vars( $spec, $slug, $pack_args );
 
 		// ── 4. Resolve output directory ───────────────────────────────────────
 		$out_dir = $this->resolve_output_dir( $spec, $slug, $assoc_args );
 
 		// ── 5. Generate files ─────────────────────────────────────────────────
 		$force         = (bool) Utils\get_flag_value( $assoc_args, 'force', false );
-		$files_written = $this->generate_files( $spec, $pack_path, $out_dir, $vars, $force, $assoc_args );
+		$files_written = $this->generate_files( $spec, $pack_path, $out_dir, $vars, $force, $pack_args );
 
 		if ( empty( $files_written ) ) {
 			WP_CLI::log( 'All files were skipped.' );
@@ -170,7 +214,124 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 		}
 
 		// ── 6. Post-actions ───────────────────────────────────────────────────
-		$this->run_post_actions( $spec, $slug, $assoc_args );
+		$this->run_post_actions( $spec, $slug, $pack_args );
+	}
+
+	// ── Arguments ─────────────────────────────────────────────────────────────
+
+	/**
+	 * Parses --param values (`name=value`, or `name` alone for a flag).
+	 *
+	 * WP-CLI 3 collects a repeated --param into an array.
+	 *
+	 * @param  mixed $raw Value of --param: null, true, a string or a list of strings.
+	 * @return array<string,mixed> Parameter name => value.
+	 */
+	private function parse_param_args( $raw ): array {
+		if ( null === $raw || false === $raw ) {
+			return [];
+		}
+		$params = [];
+		foreach ( (array) $raw as $entry ) {
+			if ( ! is_string( $entry ) || '' === $entry ) {
+				WP_CLI::error( 'Invalid --param. Use --param=<name>=<value>, or --param=<name> for a flag.' );
+			}
+			$parts = explode( '=', $entry, 2 );
+			$name  = $parts[0];
+			if ( '' === $name ) {
+				WP_CLI::error( "Invalid --param={$entry}. Use --param=<name>=<value>." );
+			}
+			$params[ $name ] = $parts[1] ?? true;
+		}
+		return $params;
+	}
+
+	/**
+	 * Names of the WP-CLI global options (consumed by WP-CLI, never by the command).
+	 *
+	 * @return list<string>
+	 */
+	private static function global_option_names(): array {
+		$names = [];
+		foreach ( WP_CLI::get_configurator()->get_spec() as $key => $details ) {
+			if ( isset( $details['runtime'] ) && false !== $details['runtime'] ) {
+				$names[] = (string) $key;
+			}
+		}
+		return $names;
+	}
+
+	/**
+	 * Names the pack understands: declared parameters, plus the flags and
+	 * parameters referenced by `skip_when`, `select_by` and `post_actions`.
+	 *
+	 * @param  array<string,mixed> $spec
+	 * @return list<string>
+	 */
+	private static function pack_arg_names( array $spec ): array {
+		$names = array_map( 'strval', array_keys( $spec['parameters'] ?? [] ) );
+		foreach ( $spec['files'] ?? [] as $group ) {
+			if ( isset( $group['skip_when']['flag'] ) ) {
+				$names[] = (string) $group['skip_when']['flag'];
+			}
+			if ( isset( $group['select_by']['param'] ) ) {
+				$names[] = (string) $group['select_by']['param'];
+			}
+		}
+		foreach ( $spec['post_actions'] ?? [] as $action_def ) {
+			if ( isset( $action_def['when']['flag'] ) ) {
+				$names[] = (string) $action_def['when']['flag'];
+			}
+		}
+		return array_values( array_unique( $names ) );
+	}
+
+	/**
+	 * Warns about pack parameters named like a WP-CLI global option.
+	 *
+	 * WP-CLI consumes --color, --url, --path, ... before the command runs, so
+	 * such a parameter only reaches the template through --param.
+	 *
+	 * @param array<string,mixed> $spec
+	 * @param array<string,mixed> $params Parameters passed with --param.
+	 */
+	private function warn_global_option_params( array $spec, array $params ): void {
+		$globals = self::global_option_names();
+		foreach ( array_keys( $spec['parameters'] ?? [] ) as $name ) {
+			$name = (string) $name;
+			if ( in_array( $name, $globals, true ) && ! array_key_exists( $name, $params ) ) {
+				WP_CLI::warning(
+					sprintf(
+						"Template pack parameter '%1\$s' has the name of a WP-CLI global option, so --%1\$s never reaches the template. Pass it as --param=%1\$s=<value>.",
+						$name
+					)
+				);
+			}
+		}
+	}
+
+	/**
+	 * Warns about arguments that look like a typo of a known one.
+	 *
+	 * Replaces WP-CLI's own check, which only knows the command options and so
+	 * flags pack parameters such as --ci (two edits from --git).
+	 *
+	 * @param array<string,mixed> $spec
+	 * @param array<string,mixed> $assoc_args
+	 */
+	private function warn_unknown_args( array $spec, array $assoc_args ): void {
+		$known = array_values( array_unique( array_merge( self::COMMAND_OPTIONS, self::pack_arg_names( $spec ) ) ) );
+		foreach ( array_keys( $assoc_args ) as $key ) {
+			$key = (string) $key;
+			if ( in_array( $key, $known, true ) ) {
+				continue;
+			}
+			$suggestion = Utils\get_suggestion( $key, $known, 2, false );
+			if ( '' === $suggestion || 0 === strpos( $key, $suggestion ) || 0 === strpos( $suggestion, $key ) ) {
+				continue;
+			}
+			WP_CLI::warning( sprintf( '--%s looks like a typo of --%s', $key, $suggestion ) );
+		}
 	}
 
 	// ── Pack resolution ───────────────────────────────────────────────────────
@@ -192,8 +353,8 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 		// Syntax: <ref>:<subpath> — the subpath must not be empty. Applies to
 		// every ref format.
 		// Examples:
-		//   camaleaun/wp-scaffold-wp:plugin
-		//   camaleaun/wp-scaffold-wp@1.0.0:plugin
+		//   owner/repo:plugin
+		//   owner/repo@1.0.0:plugin
 		//   https://github.com/acme/repo@1.0.0:theme
 		//   git@github.com:acme/repo.git@1.0.0:block   ← host colon is before the /
 		$subpath = '';
@@ -267,7 +428,7 @@ class Camaleaun_Scaffold_Template_Command extends WP_CLI_Command {
 			WP_CLI::error( "Invalid template reference: {$template_ref}." );
 		}
 
-		$host      = $this->git_host( Utils\get_flag_value( $assoc_args, 'git', 'github' ) );
+		$host      = $this->git_host( (string) Utils\get_flag_value( $assoc_args, 'git', 'github' ) );
 		$clone_url = "https://{$host}/{$vendor}/{$repo_name}.git";
 		$cache_key = "{$vendor}--{$repo_name}" . ( 'HEAD' === $ref ? '' : '@' . $ref );
 		$pack_path = $this->clone_or_update( $clone_url, $ref, $cache_key, "{$vendor}/{$repo_name}" );

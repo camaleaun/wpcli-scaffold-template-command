@@ -41,7 +41,7 @@ wp package install camaleaun/wpcli-scaffold-template-command
 wp scaffold template camaleaun/wp-scaffold-plugin my-plugin
 
 # Pin to tag or branch
-wp scaffold template camaleaun/wp-scaffold-plugin@1.2.0 my-plugin
+wp scaffold template camaleaun/wp-scaffold-plugin@v1.1.0 my-plugin
 
 # Pass template parameters
 wp scaffold template camaleaun/wp-scaffold-plugin my-plugin \
@@ -55,7 +55,43 @@ wp scaffold template ./path/to/my-template my-thing
 
 # Overwrite existing files
 wp scaffold template camaleaun/wp-scaffold-plugin my-plugin --force
+
+# Multi-pack repo: :subpath selects the pack (owner/repo is a placeholder)
+wp scaffold template owner/repo:plugin my-plugin
+wp scaffold template owner/repo@1.2.0:theme my-theme
 ```
+
+### Pack parameters
+
+Every parameter declared in the pack's `scaffold.yml` can be passed as
+`--<name>=<value>` (or `--<name>` for a `type: flag` parameter).
+
+`--param=<name>=<value>` passes a parameter explicitly. It can be repeated, and
+`--param=<name>` alone sets a flag. It wins over `--<name>=<value>` for the same
+parameter. Use it when the parameter is named like:
+
+- a **WP-CLI global option** (`color`, `path`, `url`, `user`, `quiet`, `debug`,
+  `skip-plugins`, `skip-themes`, `http`, `ssh`, `prompt`, ...): WP-CLI consumes
+  those before the command runs, so `--url=...` never reaches the template. The
+  command warns when a pack declares such a parameter and it was not passed
+  with `--param`;
+- an **option of this command** (`git`, `owner`, `repo-pattern`, `dir`, `force`):
+  `--param=dir=src` reaches the template without changing the output directory.
+
+```bash
+wp scaffold template owner/repo my-thing --param=url=https://example.com --param=color=blue
+```
+
+Repeating `--param` needs WP-CLI 3; WP-CLI 2 keeps only the last one.
+
+### Typo warnings
+
+The command's synopsis lists only `<template> <slug> [--<field>=<value>]`, on
+purpose: WP-CLI 3 warns `--ci looks like a typo of --git` for any free-form
+parameter within two edits of a documented option. The command checks typos
+itself instead, against its own options **and** the pack's parameters, so
+`--ci`, `--id` or `--tag` pass silently when the pack declares them while
+`--forse` still warns. `wp help scaffold template` documents every option.
 
 ## scaffold.yml reference
 
@@ -149,4 +185,20 @@ composer behat
 WP_CLI_TEST_DBTYPE=sqlite composer behat
 ```
 
-Some scenarios download the real `camaleaun/wp-scaffold-plugin` pack from GitHub.
+Remote references in the resolution scenarios run with `GIT_ALLOW_PROTOCOL=file`,
+so they never reach the network. The scenarios tagged `@network` (the
+*wp-scaffold-plugin integration* section) download the real
+`camaleaun/wp-scaffold-plugin` pack and need GitHub access:
+
+- Full scaffold from camaleaun/wp-scaffold-plugin
+- plugin_name placeholder derives from slug
+- plugin_name placeholder uses explicit flag
+- --skip-tests omits test file group
+- --ci=github generates GitHub Actions workflow
+- --ci=gitlab generates the GitLab CI file only
+
+Skip them offline with:
+
+```bash
+WP_CLI_TEST_DBTYPE=sqlite composer behat -- --tags='~@network'
+```
